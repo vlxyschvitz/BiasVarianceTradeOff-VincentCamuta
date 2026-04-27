@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bias–Variance Tradeoff</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080a0e;
+    --bg2: #0e1117;
+    --surface: #13171f;
+    --border: #1e2430;
+    --border2: #2a3040;
+    --text: #e8ecf4;
+    --muted: #5a6478;
+    --dim: #8a96aa;
+    --blue: #4a9eff;
+    --red: #ff6b4a;
+    --green: #5dba3a;
+    --purple: #9b7fe8;
+    --amber: #f0a940;
+    --green-soft: #4ade80;
+    --red-soft: #f87171;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 32px 24px 60px;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    margin-bottom: 28px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 20px;
+  }
+  .issue-tag {
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .title {
+    font-family: 'DM Serif Display', serif;
+    font-size: 36px;
+    font-weight: 400;
+    color: var(--text);
+    line-height: 1.1;
+  }
+  .subtitle {
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+
+  /* ── CARDS ── */
+  .cards-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    transition: border-color 0.3s;
+  }
+  .card-label {
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+  .card-value {
+    font-family: 'DM Serif Display', serif;
+    font-size: 36px;
+    font-weight: 400;
+    transition: color 0.3s;
+  }
+
+  /* ── CHART ── */
+  .chart-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 16px 12px;
+    margin-bottom: 20px;
+    position: relative;
+  }
+  canvas {
+    width: 100% !important;
+    display: block;
+  }
+
+  /* ── SLIDERS ── */
+  .sliders {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 22px;
+  }
+  .slider-group label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--dim);
+    margin-bottom: 10px;
+  }
+  .slider-group label span {
+    font-family: 'DM Serif Display', serif;
+    font-size: 22px;
+    color: var(--text);
+    letter-spacing: 0;
+  }
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--border2);
+    outline: none;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--text);
+    border: 2px solid var(--bg);
+    box-shadow: 0 0 0 1px var(--border2);
+    transition: transform 0.15s;
+  }
+  input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.2); }
+  #slider-complexity::-webkit-slider-thumb { background: var(--blue); }
+  #slider-noise::-webkit-slider-thumb { background: var(--amber); }
+
+  .slider-axis {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    color: var(--muted);
+    margin-top: 6px;
+    letter-spacing: 0.05em;
+  }
+
+  /* ── TABS ── */
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .tab-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: center;
+  }
+  .tab-btn:hover { border-color: var(--border2); color: var(--dim); }
+  .tab-btn.active {
+    background: #1a2540;
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+
+  /* ── STEP PANEL ── */
+  .step-panel {
+    background: #f7f6f2;
+    color: #111;
+    border-radius: 12px;
+    padding: 22px 26px;
+    animation: fadeIn 0.25s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  .step-title-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .step-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: 18px;
+    font-weight: 400;
+    color: #111;
+  }
+  .step-tag {
+    font-size: 10px;
+    font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 20px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-family: 'DM Mono', monospace;
+  }
+  .step-body {
+    font-size: 13px;
+    line-height: 1.8;
+    color: #444;
+    font-family: 'DM Mono', monospace;
+    white-space: pre-wrap;
+  }
+
+  /* ── LEGEND ── */
+  .legend {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    padding: 2px 4px 10px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    color: var(--dim);
+    letter-spacing: 0.04em;
+  }
+  .legend-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .legend-line {
+    width: 22px; height: 2px;
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 600px) {
+    .cards-row { grid-template-columns: 1fr; }
+    .sliders { grid-template-columns: 1fr; }
+    .tabs { grid-template-columns: repeat(2, 1fr); }
+    .title { font-size: 28px; }
+    .card-value { font-size: 28px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="issue-tag">Issue 2 — Model Generalization</div>
+    <div class="title-row">
+      <div class="title">Bias–Variance Tradeoff</div>
+      <div class="subtitle">Optimizing for future prediction accuracy</div>
+    </div>
+  </div>
+
+  <!-- Metric Cards -->
+  <div class="cards-row">
+    <div class="card">
+      <div class="card-label">Bias² &nbsp;(Training error)</div>
+      <div class="card-value" id="card-bias">—</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Variance &nbsp;(Test generalization)</div>
+      <div class="card-value" id="card-var">—</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Total Error &nbsp;(Bias² + Var + Noise)</div>
+      <div class="card-value" id="card-total">—</div>
+    </div>
+  </div>
+
+  <!-- Chart -->
+  <div class="chart-wrap">
+    <div class="legend" id="legend">
+      <div class="legend-item"><div class="legend-line" style="background:#4a9eff"></div> Bias²</div>
+      <div class="legend-item"><div class="legend-line" style="background:#ff6b4a"></div> Variance</div>
+      <div class="legend-item"><div class="legend-line" style="background:#5dba3a"></div> Total Error</div>
+      <div class="legend-item"><div class="legend-line" style="background:#9b7fe8;opacity:0.7;height:1px;border-top:1px dashed #9b7fe8;background:none;"></div> Optimal Point</div>
+    </div>
+    <canvas id="chart" height="280"></canvas>
+  </div>
+
+  <!-- Sliders -->
+  <div class="sliders">
+    <div class="slider-group">
+      <label>Model Complexity <span id="val-complexity">10</span></label>
+      <input type="range" id="slider-complexity" min="1" max="100" value="10">
+      <div class="slider-axis"><span>Low</span><span>High</span></div>
+    </div>
+    <div class="slider-group">
+      <label>Noise Level <span id="val-noise">20</span></label>
+      <input type="range" id="slider-noise" min="5" max="50" value="20">
+      <div class="slider-axis"><span>Low</span><span>High</span></div>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" data-step="0">High bias</button>
+    <button class="tab-btn" data-step="1">Optimum</button>
+    <button class="tab-btn" data-step="2">High variance</button>
+    <button class="tab-btn" data-step="3">Techniques</button>
+  </div>
+
+  <!-- Step Panel -->
+  <div class="step-panel" id="step-panel"></div>
+
+</div>
+
+<script>
+// ── Data functions ──────────────────────────────────────────────
+const N = 300;
+const xs = Array.from({length: N}, (_, i) => 1 + i * 99 / (N - 1));
+
+function biasSq(x, n) {
+  return Math.max(0, 100 * Math.pow((100 - x) / 100, 2.2)) + n * 0.15;
+}
+function variance_(x, n) {
+  return Math.max(0, 100 * Math.pow(x / 100, 2.5) * 0.85) + n * 0.1;
+}
+function totalErr(x, n) {
+  return biasSq(x, n) + variance_(x, n) + n;
+}
+function optimalX(n) {
+  let minErr = Infinity, ox = xs[0];
+  for (const x of xs) {
+    const e = totalErr(x, n);
+    if (e < minErr) { minErr = e; ox = x; }
+  }
+  return ox;
+}
+
+// ── Steps ───────────────────────────────────────────────────────
+const steps = [
+  {
+    title: "High bias — underfitting",
+    tag: "High bias",
+    tagBg: "#fca5a5", tagFg: "#7f1d1d",
+    body: `A model with high bias is too simple to capture the true patterns in the data.
+It performs poorly on both training and test data — this is underfitting.
+In portfolio terms, a linear model applied to non-linear asset dynamics
+will miss the real relationships and consistently misjudge returns.
+
+Signature: low training accuracy and low test accuracy.`,
+    complexity: 10,
+  },
+  {
+    title: "Optimal complexity — the sweet spot",
+    tag: "Optimal",
+    tagBg: "#86efac", tagFg: "#14532d",
+    body: `The optimal model complexity sits at the minimum of the total error curve.
+Here, bias and variance are balanced — the model is rich enough to capture
+meaningful patterns, but not so flexible that it memorizes noise.
+
+Cross-validation, regularization tuning, and ensemble depth settings
+are all tools for locating this sweet spot.`,
+    complexity: 50,
+  },
+  {
+    title: "High variance — overfitting",
+    tag: "High variance",
+    tagBg: "#fca5a5", tagFg: "#7f1d1d",
+    body: `A model with high variance memorizes the training data — including its noise —
+and fails to generalize to unseen data. It achieves near-perfect training
+accuracy but collapses on test data.
+
+In portfolio strategy, this means the model finds spurious patterns
+that do not persist in live markets.
+
+Signature: very high training accuracy, much lower test accuracy.`,
+    complexity: 90,
+  },
+  {
+    title: "Optimization techniques",
+    tag: "Strategies",
+    tagBg: "#fcd34d", tagFg: "#78350f",
+    body: `Regularization (L1/L2): penalizes model complexity, reducing variance.
+
+Cross-validation (k-fold): evaluates out-of-sample performance by rotating
+hold-out sets, giving an honest estimate of generalization error.
+
+Ensemble methods: bagging (Random Forests) reduces variance by averaging
+many models; boosting (XGBoost) iteratively reduces bias.
+
+Pruning / early stopping: halts tree growth before the model overfits.`,
+    complexity: 50,
+  },
+];
+
+// ── Canvas chart ─────────────────────────────────────────────────
+const canvas = document.getElementById('chart');
+const ctx = canvas.getContext('2d');
+
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.parentElement.clientWidth - 32;
+  const h = 280;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  ctx.scale(dpr, dpr);
+}
+
+function drawChart(complexity, noise) {
+  resizeCanvas();
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  const pad = { top: 14, right: 20, bottom: 38, left: 18 };
+  const cw = W - pad.left - pad.right;
+  const ch = H - pad.top - pad.bottom;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 5; i++) {
+    const y = pad.top + (ch / 5) * i;
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(pad.left + cw, y); ctx.stroke();
+  }
+  for (let i = 0; i <= 4; i++) {
+    const x = pad.left + (cw / 4) * i;
+    ctx.beginPath(); ctx.moveTo(x, pad.top); ctx.lineTo(x, pad.top + ch); ctx.stroke();
+  }
+
+  const toX = v => pad.left + ((v - 1) / 99) * cw;
+  const toY = v => pad.top + ch - Math.min(v, 200) / 200 * ch;
+
+  function drawCurve(fn, color, lw = 2) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    xs.forEach((x, i) => {
+      const px = toX(x), py = toY(fn(x, noise));
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+  }
+
+  drawCurve(biasSq, '#4a9eff', 2);
+  drawCurve(variance_, '#ff6b4a', 2);
+  drawCurve(totalErr, '#5dba3a', 2.5);
+
+  // Optimal vertical line
+  const ox = optimalX(noise);
+  ctx.strokeStyle = 'rgba(155,127,232,0.65)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.moveTo(toX(ox), pad.top);
+  ctx.lineTo(toX(ox), pad.top + ch);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Current position dots
+  const dotData = [
+    { fn: biasSq, color: '#4a9eff' },
+    { fn: variance_, color: '#ff6b4a' },
+    { fn: totalErr, color: '#5dba3a' },
+  ];
+  dotData.forEach(({ fn, color }) => {
+    const px = toX(complexity), py = toY(fn(complexity, noise));
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(px, py, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  });
+
+  // X-axis labels
+  ctx.fillStyle = '#5a6478';
+  ctx.font = '10px DM Mono, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('Low', pad.left, H - 10);
+  ctx.textAlign = 'right';
+  ctx.fillText('High', pad.left + cw, H - 10);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#5a6478';
+  ctx.fillText('Model complexity →', pad.left + cw / 2, H - 10);
+}
+
+// ── Update cards ─────────────────────────────────────────────────
+function cardColor(val, lo, hi) {
+  if (val < lo) return '#4ade80';
+  if (val > hi) return '#f87171';
+  return '#fb923c';
+}
+
+function updateCards(complexity, noise) {
+  const b = biasSq(complexity, noise);
+  const v = variance_(complexity, noise);
+  const t = totalErr(complexity, noise);
+
+  document.getElementById('card-bias').textContent = Math.round(b);
+  document.getElementById('card-var').textContent = Math.round(v);
+  document.getElementById('card-total').textContent = Math.round(t);
+
+  document.getElementById('card-bias').style.color = cardColor(b, 20, 60);
+  document.getElementById('card-var').style.color = cardColor(v, 20, 60);
+  document.getElementById('card-total').style.color = cardColor(t, 50, 100);
+}
+
+// ── Step panel ───────────────────────────────────────────────────
+let currentStep = 0;
+
+function setStep(i) {
+  currentStep = i;
+  const s = steps[i];
+  const panel = document.getElementById('step-panel');
+  panel.innerHTML = `
+    <div class="step-title-row">
+      <div class="step-title">${s.title}</div>
+      <span class="step-tag" style="background:${s.tagBg};color:${s.tagFg}">${s.tag}</span>
+    </div>
+    <div class="step-body">${s.body}</div>
+  `;
+  panel.style.animation = 'none';
+  requestAnimationFrame(() => { panel.style.animation = ''; });
+
+  // Sync slider
+  document.getElementById('slider-complexity').value = s.complexity;
+  document.getElementById('val-complexity').textContent = s.complexity;
+  redraw();
+
+  // Update tab buttons
+  document.querySelectorAll('.tab-btn').forEach((btn, j) => {
+    btn.classList.toggle('active', j === i);
+  });
+}
+
+// ── Redraw ───────────────────────────────────────────────────────
+function redraw() {
+  const complexity = parseInt(document.getElementById('slider-complexity').value);
+  const noise = parseInt(document.getElementById('slider-noise').value);
+  drawChart(complexity, noise);
+  updateCards(complexity, noise);
+}
+
+// ── Wire up controls ─────────────────────────────────────────────
+document.getElementById('slider-complexity').addEventListener('input', e => {
+  document.getElementById('val-complexity').textContent = e.target.value;
+  redraw();
+});
+document.getElementById('slider-noise').addEventListener('input', e => {
+  document.getElementById('val-noise').textContent = e.target.value;
+  redraw();
+});
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => setStep(parseInt(btn.dataset.step)));
+});
+
+window.addEventListener('resize', redraw);
+
+// ── Init ─────────────────────────────────────────────────────────
+setStep(0);
+</script>
+</body>
+</html>
